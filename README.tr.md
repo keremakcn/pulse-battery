@@ -1,12 +1,26 @@
 <p align="center"><img src="assets/pulse-logo.png" alt="Pulse" width="180"></p>
 
-# Pulse 1.1.0-beta.1
+# Pulse 1.2.0-beta.7
 
 [English](README.md)
 
-Windows 10/11 laptoplar için C# ve WPF ile yazılmış küçük bir pil widget’ı. .NET Framework 4.8 kullanır; kurulum, internet, NuGet paketi veya yapay zekâ modeli gerektirmez.
+Windows 10/11 laptoplar için C# ve WPF ile yazılmış küçük bir pil widget’ı. .NET Framework 4.8 kullanır; temel pil widget’ı kurulum veya internet gerektirmez. İsteğe bağlı sensör kütüphaneleri paketle gelir; yapay zekâ modeli kullanılmaz.
 
 ![Örnek verilerle Pulse](preview-tr.png)
+
+## İsteğe bağlı donanım ölçümleri
+
+![Örnek verilerle donanım paneli](hardware-tr.png)
+
+Tüketim kartındaki **Donanım ›** düğmesine bas. Panel Pulse ile birlikte hareket eder ve ekran kenarında yer kalmazsa diğer tarafa geçer. LibreHardwareMonitor 0.9.6 üzerinden işlemci paketi ve desteklenen ekran kartı güç sensörlerini saniyede bir okur. Pencereyi kapatınca, Pulse tepsiye gizlenince veya ekran kapalı/uyku bildirimi gelince yardımcı süreç durur. Başlangıçta kapalıdır; uykudan sonra kendiliğinden açılmaz. Ana pil widget’ı sensör kütüphanesini yüklemez.
+
+Desteklenen NVIDIA ve AMD GPU sensörleri watt cinsinden gösterilir. GPU güç verisi yoksa çekirdek veya 3B kullanım yüzdesi gösterilebilir. İşlemciden gelen sıfır watt okuması veri yok olarak değerlendirilir. CPU ve GPU güç alanları çakışabildiği için Pulse bu değerleri pil gücünden ve pil öğrenme modelinden ayrı gösterir. Ölçüm uyuyan ekran kartını uyandırıp tüketimi artırabilir. İşin bitince paneli kapat.
+
+**Diğer bileşenler** bölümünde toplam RAM kullanımı, desteklenen RAM ve depolama sıcaklıkları ve Windows’un bildirdiği ekran parlaklığı gösterilir. Sıcaklık okunamadığında disk doluluğu gösterilebilir. Bu kartlar yaklaşık beş saniyede bir yenilenir. Her ölçüm kendi birimiyle görünür ve watt verisi eksikse kartta belirtilir.
+
+Bazı donanımlar yönetici yetkisi ve ayrıca kurulmuş [PawnIO sürücüsü](https://pawnio.eu/) ister. PawnIO kuruluysa ve standart kullanıcı oturumunda CPU veya GPU verisi eksikse panel **Yönetici olarak yeniden aç** düğmesini gösterir. Windows izin isteğini onaylayınca Pulse, donanım paneli açık olarak yeniden başlar. Sensör desteği donanıma bağlıdır. Sensör başlatma veya okuma takılırsa zaman aşımı uygulanır ve panel yeniden açılabilir.
+
+**`sensors` klasörü `Pulse.exe` yanında kalmalı.** Güncellerken paketin tamamını çıkart. Bu isteğe bağlı klasör eksik olsa da pil widget’ı çalışır. Kütüphane ve lisans bilgileri [THIRD-PARTY.md](THIRD-PARTY.md) içinde. Derlemeden sonra `check-hardware.ps1` protokol ve yardımcı süreç kapanışını denetler; kısa süre gerçek sensörleri okur, pil profiline dokunmaz.
 
 ## Başlatma ve güncelleme
 
@@ -73,8 +87,15 @@ Otomatik senaryolar ve gerçek pil okuması bir laptopta kontrol edildi. Gerçek
 
 .NET Framework 4.8 bulunan Windows’ta `powershell -ExecutionPolicy Bypass -File .\build.ps1` çalıştırın. Derleme indirme yapmaz.
 
+Taşınabilir `Pulse.zip` paketini oluşturmak için aynı komuta `-Package` ekleyin. Paket, donanım paneli için gereken `sensors` klasörünü ve sensör dosyalarının SHA-256 listesini içerir.
+
 Kontroller: `Pulse.exe --learning-test`, `--history-test`, `--standby-test`, `--self-test`, `--language-test`, `--powerwatch-test`. Her işlemin bitmesini bekleyip çıkış kodunu kontrol edin; sonuç dosyaları exe yanına yazılır. `--preview --lang=tr/en` örnek görüntüyü, `--preview --idle` %99 bekleme durumunu üretir. `--probe` yerel pil bilgilerini yazar; yayın paketine eklemeyin. `--smoke-test` 70 saniyelik ekran dışında/gizli pencere testi yapar; ayrı `smoke-work` profili kullanır, gerçek kullanıcı profiline dokunmaz.
 
 Henüz lisans seçilmedi. Deponun herkese açık olması tek başına açık kaynak lisansı sağlamaz.
 
 Büyük Güncel Tüketim değeri beş saniyede bir, son beş saniyedeki okumaların ortalamasıyla yenilenir; arada sabit kalır. Başlangıçta ilk geçerli ölçümü gösterir. Küçük 1 dk ort. alanı son bir dakikadaki okumaların ortalamasıdır; ilk dakika dolana kadar mevcut okumalar kullanılır. Şarj gücünde de aynı gösterim uygulanır. Görünür pencerede doğrudan okuma ve öğrenme her saniye devam eder; grafik ham ölçümleri kullanır.
+
+
+
+
+Prizde şarj/deşarj yokken tüketim kartı toplam gücün ölçülemediğini belirtir. Donanım paneli yönetici yetkisini ve PawnIO durumunu gösterir. GPU çekirdek gücü kısmi ölçüm olarak etiketlenir.

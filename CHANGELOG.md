@@ -1,3 +1,41 @@
+# 1.2.0-beta.7
+
+- Show GPU utilization when a usable power reading is unavailable. Supported NVIDIA and AMD power readings continue to appear in watts.
+- Show total RAM usage, available storage temperature or space usage, and display brightness when Windows reports it. Label each reading with its own unit.
+- Update the Turkish and English battery and hardware previews.
+
+# 1.2.0-beta.6
+
+- Keep the hardware panel next to Pulse as the widget moves. Use the opposite side when space at the screen edge is limited.
+- Offer to reopen Pulse as administrator when PawnIO is installed and CPU or GPU readings are unavailable under standard access.
+
+# 1.2.0-beta.5
+
+- Keep hardware cards and the Other components section in place during live updates. Missing readings clear the previous wattage.
+- Bundle Pulse with its sensor helper, dependencies, checksums and license notices using `build.ps1 -Package`.
+
+# 1.2.0-beta.4
+
+- Add Other components: RAM, storage and display, with explicit unsupported states.
+- Read actual memory/storage power sensors only; label CPU memory-domain readings separately. No inferred watt distribution, no periodic disk updates without power sensors.
+
+# 1.2.0-beta.3
+
+- Refresh optional hardware power readings approximately every second while the panel is open. Battery display smoothing is unchanged.
+
+# 1.2.0-beta.2
+
+- Clarify AC idle: total laptop power cannot be measured from battery data.
+- Show actual administrator/PawnIO status and missing sensor reasons.
+- Add explicitly labelled GPU-core-only power fallback, preferring package readings.
+
+# 1.2.0-beta.1 — 2026-10-21
+
+- Optional CPU/GPU power panel in Turkish and English, backed by LibreHardwareMonitor 0.9.6.
+- Sensor helper runs only while requested; stops on close, hide and screen-off/sleep. Bounded startup/read timeouts and parent-process watchdog.
+- Missing sensors and invalid zero CPU readings display No data. CPU/GPU domains are never summed or added to battery learning.
+- Bundle includes sensors folder, dependency licenses and source references. Existing battery profile format is unchanged.
+
 ## Window dragging fix — 2026-10-02
 
 - The top border and empty padding above the title now move the window when dragged. Pin, hide and close buttons retain their normal behavior.

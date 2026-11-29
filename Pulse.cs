@@ -94,6 +94,14 @@ namespace Pulse {
   }
  }
  public class Program {
+  HardwarePanel hardware;
+  void CloseHardware(){if(hardware!=null)hardware.Close();}
+  void OpenHardware(){
+   if(hardware!=null){hardware.Activate();return;}
+   hardware=new HardwarePanel(window);
+   hardware.Closed+=(s,e)=>hardware=null;
+   hardware.Show();
+  }
   static System.Threading.Mutex instance;
   Reading current; bool analyzing; int historyGeneration,readCount,paintCount,sourceRevision; string analysisMessage="";
   ActivityGate activity=new ActivityGate();RestRecord rest=new RestRecord();PowerWatch powerWatch;
@@ -103,6 +111,7 @@ namespace Pulse {
   static string N(double v) { return v<0 ? "—" : v.ToString("0.0",L.Culture); }
   [STAThread] public static int Main(string[] args) {
    L.Initialize(args);
+   if(args.Contains("--hardware-preview"))return HardwarePanel.Preview();
    if(args.Contains("--language-test"))return L.CheckLanguages();
    if(args.Contains("--standby-test"))return StandbyTests.Run();
    if(args.Contains("--powerwatch-test"))return StandbyTests.CheckNotifications();
@@ -121,9 +130,14 @@ namespace Pulse {
     File.WriteAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test-result.txt"),"PASS: discharge, charge, mode reset, unavailable rate, zero rate, full battery, idle.");return 0;
    }
    if(args.Contains("--probe")) { var r=Battery.Read(); File.WriteAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"probe.txt"),string.Format(CultureInfo.InvariantCulture,"mode={0}\npercent={1:F1}\nrate_W={2}\nremaining_Wh={3}\nfull_Wh={4}\ndesign_Wh={5}\ndetailed={6}",r.Mode,r.Percent,r.Rate,r.Remaining,r.Full,r.Design,r.Detailed));return 0; }
+   bool reopenHardware=args.Contains("--reopen-hardware");
    if(!args.Contains("--preview")&&!args.Contains("--smoke-test")) {
     bool first;
-    instance=new System.Threading.Mutex(true,"Local\\Pulse-"+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value,out first);
+    using(var identity=System.Security.Principal.WindowsIdentity.GetCurrent())
+     instance=new System.Threading.Mutex(false,"Local\\Pulse-"+identity.User.Value);
+    // The elevated copy can start before the original finishes saving and closing.
+    try{first=instance.WaitOne(reopenHardware?15000:0);}
+    catch(System.Threading.AbandonedMutexException){first=true;}
     if(!first) {MessageBox.Show(L.T("Pulse zaten çalışıyor. Sistem tepsisindeki simgeden açabilirsiniz."),"Pulse");instance.Dispose();return 0;}
    }
    var app=new Application(); var ui=new Program();ui.Build();
@@ -136,7 +150,14 @@ namespace Pulse {
     var bmp=new RenderTargetBitmap(744,1180,192,192,PixelFormats.Pbgra32);bmp.Render(visual);var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));using(var f=File.Create(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,args.Contains("--idle")?(L.Turkish?"idle-tr.png":"idle-en.png"):(L.Turkish?"preview-tr.png":"preview-en.png")))) enc.Save(f);return 0;
    }
    bool smoke=args.Contains("--smoke-test");
-   ui.learner=new Learner(smoke?System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"smoke-work","profile.xml"):System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Pulse","profile-v1.xml")); ui.SetupTray(); ui.window.SourceInitialized+=(s,e)=>{ui.powerWatch=new PowerWatch(new System.Windows.Interop.WindowInteropHelper(ui.window).Handle,ui.activity,ui.PowerChanged);};ui.window.Loaded+=async (s,e)=>await ui.Refresh(); ui.timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};ui.timer.Tick+=async(s,e)=>await ui.Refresh();ui.timer.Start();if(smoke)ui.Smoke();app.Run(ui.window);return 0;
+   ui.learner=new Learner(smoke?System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"smoke-work","profile.xml"):System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Pulse","profile-v1.xml")); ui.SetupTray(); ui.window.SourceInitialized+=(s,e)=>{ui.powerWatch=new PowerWatch(new System.Windows.Interop.WindowInteropHelper(ui.window).Handle,ui.activity,ui.PowerChanged);};
+   ui.window.Loaded+=async (s,e)=>{
+    await ui.Refresh();
+    if(reopenHardware&&!ui.closing&&ui.window.IsVisible)ui.OpenHardware();
+   };
+   ui.timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};ui.timer.Tick+=async(s,e)=>await ui.Refresh();ui.timer.Start();if(smoke)ui.Smoke();
+   try{return app.Run(ui.window);}
+   finally{if(instance!=null){instance.ReleaseMutex();instance.Dispose();}}
   }
   void Build() {
    using(var stream=typeof(Program).Assembly.GetManifestResourceStream("Widget.xaml")) using(var reader=new StreamReader(stream))window=(Window)XamlReader.Parse(L.Xaml(reader.ReadToEnd()));
@@ -157,8 +178,10 @@ namespace Pulse {
    ((Button)window.FindName("Quit")).Click+=(s,e)=>window.Close();
    ((Button)window.FindName("Hide")).Click+=(s,e)=>{if(tray!=null) window.Hide();};
    ((Button)window.FindName("Pin")).Click+=(s,e)=>{ window.Topmost=!window.Topmost;((Button)s).Content=window.Topmost?"◆":"◇";};
-   window.IsVisibleChanged+=(s,e)=>{SetInterval();if(window.IsVisible&&current!=null)Paint(current);};
-   window.Closed+=(s,e)=>{closing=true;if(timer!=null)timer.Stop();if(powerWatch!=null)powerWatch.Dispose();if(tray!=null)tray.Dispose();if(trayIcon!=null)trayIcon.Dispose();learner.ResetLive();learner.Save(DateTime.UtcNow,true);};
+   ((Button)window.FindName("Hardware")).Click+=(s,e)=>OpenHardware();
+   window.StateChanged+=(s,e)=>{if(window.WindowState==WindowState.Minimized)CloseHardware();};
+   window.IsVisibleChanged+=(s,e)=>{SetInterval();if(!window.IsVisible)CloseHardware();if(window.IsVisible&&current!=null)Paint(current);};
+   window.Closed+=(s,e)=>{closing=true;CloseHardware();if(timer!=null)timer.Stop();if(powerWatch!=null)powerWatch.Dispose();if(tray!=null)tray.Dispose();if(trayIcon!=null)trayIcon.Dispose();learner.ResetLive();learner.Save(DateTime.UtcNow,true);};
    ((Canvas)window.FindName("Chart")).SizeChanged+=(s,e)=>Graph();
    ((Button)window.FindName("Analyze")).Click+=async(s,e)=>await AnalyzeHistory();
   }
@@ -180,6 +203,7 @@ namespace Pulse {
    tray=new Forms.NotifyIcon{Icon=trayIcon,Text=L.T("Pulse · Pil widget’ı"),Visible=true}; var menu=new Forms.ContextMenuStrip();var restOption=new Forms.ToolStripMenuItem(L.T("Bekleme kaybını göster")){Checked=learner.Data.RecordRest,CheckOnClick=true};restOption.CheckedChanged+=(s,e)=>{learner.Data.RecordRest=restOption.Checked;rest.Clear();learner.Save(DateTime.UtcNow,true);if(current!=null)Paint(current);};menu.Items.Add(restOption);menu.Items.Add(L.T("Pulse’u göster"),null,(s,e)=>{window.Show();window.Activate();});menu.Items.Add(L.T("Öğrenme geçmişini sıfırla"),null,(s,e)=>{historyGeneration++;analysisMessage="";learner.Reset();learner.Data.RecordRest=restOption.Checked;rest.Clear();learner.Save(DateTime.UtcNow,true);T("NormalUse").Text=L.T("Genel kullanım profili öğreniliyor");});menu.Items.Add(L.T("Kapat"),null,(s,e)=>window.Close());tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>{window.Show();window.Activate();}; }
   void PowerChanged() {
    bool active=activity.CanLearn;
+   if(!active)CloseHardware();
    if(wasActive&&!active&&learner.Data.RecordRest)rest.Begin(current,currentAt,ClockNow);
    if(sourceRevision!=activity.SourceRevision&&rest.Pending)rest.Invalidate();
    if(active!=wasActive||sourceRevision!=activity.SourceRevision){learner.ResetLive();meter.Clear();}
@@ -228,6 +252,8 @@ namespace Pulse {
    ((Border)window.FindName("BatteryFill")).Width=310*Math.Max(0,r.Percent)/100;
    ((Border)window.FindName("BatteryFill")).Background=new SolidColorBrush((Color)ColorConverter.ConvertFromString(r.Percent>=0&&r.Percent<=20?"#EDB77A":"#B8F4CC"));
    T("RateLabel").Text=r.Charging?L.T("Güncel Şarj Gücü"):L.T("Güncel Tüketim");T("Rate").Text=N(meter.DisplayRate);T("Rate").ToolTip=T("RateLabel").ToolTip=L.T("5 saniyede bir yenilenir · son 5 saniyenin ortalaması");T("Average").Text=L.T("1 dk ort. ")+N(meter.MinuteAverage)+" W";T("Average").ToolTip=L.T("Son 1 dakikanın ortalaması · başlangıçta mevcut ölçümler kullanılır");
+   bool adapterOnly=r.Online&&!r.Charging&&!r.Discharging;
+   if(adapterOnly){T("RateLabel").Text=L.T("Prizden çalışıyor");T("Rate").Text="—";T("Average").Text=L.T("Toplam tüketim ölçülemiyor");T("Rate").ToolTip=T("RateLabel").ToolTip=L.T("Toplam tüketim ölçülemiyor");}
    T("Capacity").Text=N(r.Remaining)+" / "+N(r.Full)+" Wh";T("Voltage").Text=r.Voltage>0?N(r.Voltage)+L.T(" V · batarya voltajı"):L.T("Voltaj bilgisi sunulmuyor");
    T("Health").Text=r.Design>0&&r.Full>0?L.Percent(r.Full/r.Design*100):"—";
    T("Design").Text=r.Design>0?L.T("Tasarım: ")+N(r.Design)+" Wh":L.T("Üretici verisi sunulmuyor");
@@ -239,7 +265,7 @@ namespace Pulse {
    if(learner.SaveFailed)T("Footer").Text=L.T("Geçmiş kaydedilemiyor · bu oturum öğreniyor");
    if(!activity.CanLearn){T("Eta").Text=L.T("— dk");T("EstimateNote").Text=L.T("Bekleme ölçümleri öğrenmeye dahil edilmez");T("Footer").Text=activity.Available?L.T("Ekran kapalı / uyku · öğrenme duraklatıldı"):L.T("Güç durumu alınamadı · öğrenme duraklatıldı");}
    if(learner.Data.RecordRest&&rest.LastLoss>=0&&!analyzing&&analysisMessage=="") {T("HistoryStatus").Text=L.T("Son bekleme: ")+N(rest.LastLoss)+" Wh / "+Math.Round(rest.LastMinutes)+L.T(" dk");T("HistoryStatus").ToolTip=L.T("Ekran kapalı/uyku döneminin yaklaşık net pil kaybı. Genel kullanım ve şarj öğrenmesine katılmaz.");}
-   T("ChartNote").Text=meter.Samples.Count<2?L.T("Ölçümler toplanıyor"):L.T("Son ")+Math.Round(meter.SpanSeconds)+L.T(" saniye");Graph();
+   T("ChartNote").Text=meter.Samples.Count<2?L.T("Ölçümler toplanıyor"):L.T("Son ")+Math.Round(meter.SpanSeconds)+L.T(" saniye");if(adapterOnly)T("ChartNote").Text=L.T("şarj / deşarj yok");Graph();
   }
   void Graph() {
    var c=(Canvas)window.FindName("Chart");c.Children.Clear();double w=c.ActualWidth,h=c.ActualHeight-10;if(w<=0||h<=0||meter.Samples.Count<2)return;

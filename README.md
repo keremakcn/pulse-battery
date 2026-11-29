@@ -1,12 +1,26 @@
 <p align="center"><img src="assets/pulse-logo.png" alt="Pulse" width="180"></p>
 
-# Pulse 1.1.0-beta.1
+# Pulse 1.2.0-beta.7
 
 [Türkçe](README.tr.md)
 
-A compact Windows 10/11 laptop battery widget, written in C# and WPF for .NET Framework 4.8. Portable, offline, with no NuGet packages or AI model.
+A compact Windows 10/11 laptop battery widget, written in C# and WPF for .NET Framework 4.8. Portable, offline, with bundled optional sensor libraries and no AI model.
 
 ![Pulse with sample data](preview-en.png)
+
+## Optional hardware measurements
+
+![Hardware panel with sample readings](hardware-en.png)
+
+Click **Hardware ›** inside the consumption card. The panel follows Pulse when you move it and switches sides when needed at a screen edge. It reads CPU package and supported GPU power sensors every second through LibreHardwareMonitor 0.9.6. Closing it, hiding Pulse or a screen-off/sleep notification stops the helper. It is off by default and does not reopen automatically after sleep. No sensor library loads in the battery widget process.
+
+Supported NVIDIA and AMD GPU sensors report watts. If GPU power is unavailable, the panel can show GPU core or 3D utilization as a percentage. A zero CPU power reading is treated as unavailable. CPU and GPU power domains can overlap, so Pulse displays each reading separately from battery power and the battery learner. Monitoring can wake a discrete GPU and increase consumption, so close the panel when done.
+
+**Other components** shows total RAM usage, supported RAM or storage temperature sensors, and display brightness when Windows reports it. Storage space usage is available as a fallback. These cards update about every five seconds. Each reading is labelled with its own unit, and unavailable power is marked on the card.
+
+Some hardware needs administrator rights and the separately installed [PawnIO driver](https://pawnio.eu/). If PawnIO is installed and CPU or GPU readings are missing under standard user access, click **Reopen as administrator** in the panel. Accept the Windows prompt to restart Pulse with the hardware panel open. Sensor availability depends on the hardware. Sensor startup and stalled reads time out, and you can retry by reopening the panel.
+
+**Keep the `sensors` folder next to `Pulse.exe`.** Update by extracting the complete package. The battery widget still works if this optional folder is missing. Libraries and license notices are documented in [THIRD-PARTY.md](THIRD-PARTY.md). Run `check-hardware.ps1` after building for the protocol and helper-lifecycle checks; the check briefly reads real sensors but never opens your battery profile.
 
 ## Start and update
 
@@ -73,8 +87,14 @@ Automated scenarios and real native reads have been checked on one laptop. Real 
 
 Run `powershell -ExecutionPolicy Bypass -File .\build.ps1` on Windows with .NET Framework 4.8 installed. No downloads are performed by the build.
 
+Add `-Package` to build the portable `Pulse.zip` with the sensor helper, its dependencies and their SHA-256 checksums.
+
 Checks: `Pulse.exe --learning-test`, `--history-test`, `--standby-test`, `--self-test`, `--language-test`, `--powerwatch-test`. Wait for each process and inspect its exit code; result files are created beside the executable. `--preview --lang=tr` or `--preview --lang=en` render sample images. `--preview --idle` renders the 99% idle case. `--probe` writes local battery readings; do not publish that file as part of the release. `--smoke-test` performs a 70-second offscreen/hidden run using an isolated `smoke-work` profile and writes process measurements; it does not touch the user's real profile.
 
 No license is selected yet. A public repository by itself does not grant an open-source license.
 
 The large Current Consumption value updates every five seconds with the mean of readings in the last five seconds, remaining fixed between updates. It initially shows the first available reading. The smaller 1 min avg. shows the mean of readings in the last minute; during startup it uses available readings. Charging power follows the same display rules. Visible native sampling and learning still run every second, and the graph receives raw readings.
+
+
+
+When plugged in without battery charge/discharge, the card states that total power cannot be measured. The hardware panel shows actual administrator and PawnIO status. GPU core-only readings are explicitly marked partial. Exit the existing Pulse from the tray before reopening as administrator.
